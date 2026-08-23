@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ЧЗО - Зашифрованный архив #04</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Special+Elite&display=swap');
+
+        :root {
+            --paper-color: #e3d7c1;
+            --paper-dark: #c5b496;
+            --ink-color: #2b2b2b;
+            --blood-red: #8b0000;
+        }
+
+        body {
+            background-color: #1a1a1a;
+            background-image: url('data:image/svg+xml;utf8,<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="4" stitchTiles="stitch"/></filter><rect width="200" height="200" fill="%232a1e12"/><rect width="200" height="200" style="filter:url(%23noise);opacity:0.3"/></svg>');
+            font-family: 'Courier Prime', monospace;
+            color: var(--ink-color);
+            overflow-x: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1.5rem;
+        }
+
+        #folder-container {
+            position: relative;
+            width: 100%;
+            max-width: 1000px;
+            perspective: 1500px;
+        }
+
+        .paper-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--paper-dark);
+            border: 1px solid rgba(0,0,0,0.3);
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
+            border-radius: 3px;
+        }
+
+        .layer-1 { transform: rotate(-2deg) translate(-10px, 10px); z-index: 1; }
+        .layer-2 { transform: rotate(1.5deg) translate(5px, 5px); z-index: 2; background-color: #d1c3a7; }
+
+        #main-document {
+            position: relative;
+            z-index: 10;
+            background-color: var(--paper-color);
+            padding: 3rem 3.5rem 4rem 4.5rem;
+            border-radius: 2px;
+            box-shadow: 
+                inset 0 0 60px rgba(100, 80, 50, 0.4),
+                5px 10px 25px rgba(0,0,0,0.6);
+            background-image: url('data:image/svg+xml;utf8,<svg width="300" height="300" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/></filter><rect width="300" height="300" fill="transparent" style="filter:url(%23n);opacity:0.08"/></svg>');
+            transition: all 1s ease;
+        }
+
+        /* Заблокированное состояние документа */
+        .document-locked {
+            filter: blur(12px) opacity(0.25) grayscale(0.8);
+            pointer-events: none;
+            user-select: none;
+            transition: filter 0.8s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.8s ease;
+        }
+
+        /* Оверлей блокировки на бумаге */
+        #lock-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 25;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(20, 15, 10, 0.4);
+            border: 4px dashed rgba(139, 0, 0, 0.6);
+            border-radius: 4px;
+            backdrop-filter: blur(4px);
+            transition: opacity 0.6s ease, visibility 0.6s ease;
+        }
+
+        #lock-overlay.unlocked {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* Скобы и элементы декора */
+        .binder-clip {
+            position: absolute;
+            left: 15px;
+            width: 25px;
+            height: 10px;
+            background: linear-gradient(to bottom, #777, #ccc, #555);
+            border-radius: 2px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+        }
+        .clip-1 { top: 15%; }
+        .clip-2 { top: 50%; }
+        .clip-3 { bottom: 15%; }
+
+        .coffee-stain {
+            position: absolute;
+            width: 150px;
+            height: 140px;
+            border: 8px solid rgba(101, 67, 33, 0.15);
+            border-radius: 50%;
+            top: 20%;
+            right: -20px;
+            pointer-events: none;
+            filter: blur(1px);
+        }
+
+        /* Плашки цензуры / засекреченных данных */
+        .redacted {
+            background-color: #111111;
+            color: #111111;
+            border-radius: 2px;
+            padding: 0 4px;
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: default;
+            display: inline-block;
+            line-height: 1.1;
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+        .redacted::selection {
+            background: #111111;
+            color: #111111;
+        }
+
+        .isg-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--ink-color);
+            padding-bottom: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .isg-logo-placeholder {
+            width: 65px;
+            height: 65px;
+            border: 2px dashed var(--ink-color);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 1.4rem;
+            opacity: 0.8;
+        }
+
+        h1 {
+            font-family: 'Special Elite', cursive;
+            font-size: 1.4rem;
+            margin: 0;
+            text-transform: uppercase;
+            text-align: center;
+            flex-grow: 1;
+        }
+
+        .secret-stamp {
+            color: var(--blood-red);
+            font-size: 1.6rem;
+            font-weight: bold;
+            transform: rotate(-12deg);
+            border: 4px solid var(--blood-red);
+            padding: 5px 15px;
+            display: inline-block;
+            margin-bottom: 1.5rem;
+            opacity: 0.85;
+            font-family: 'Special Elite', cursive;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .secret-stamp:hover {
+            opacity: 1;
+            transform: rotate(-10deg) scale(1.02);
+        }
+
+        .doc-text {
+            font-size: 1.05rem;
+            line-height: 1.65;
+            text-align: justify;
+            margin-bottom: 1.3rem;
+        }
+
+        /* Кнопка сжигания */
+        .burn-btn {
+            position: absolute;
+            top: -20px;
+            right: -30px;
+            width: 90px;
+            height: 90px;
+            background: radial-gradient(circle, #b83b3b, #7a1515);
+            border-radius: 50%;
+            border: 4px solid #5a0b0b;
+            color: #ffcccc;
+            font-weight: bold;
+            font-size: 0.8rem;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 2px 4px 10px rgba(0,0,0,0.6), inset 0 0 10px rgba(0,0,0,0.5);
+            transition: transform 0.1s, box-shadow 0.1s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            font-family: 'Special Elite', cursive;
+        }
+
+        .burn-btn:active {
+            transform: scale(0.95);
+            box-shadow: 1px 2px 5px rgba(0,0,0,0.6);
+        }
+
+        @keyframes burnOut {
+            0% { filter: sepia(0) brightness(1); transform: scale(1); opacity: 1; }
+            20% { filter: sepia(1) hue-rotate(-30deg) brightness(0.6); transform: scale(0.99); box-shadow: inset 0 0 100px #ff4500; }
+            50% { filter: sepia(1) hue-rotate(-50deg) brightness(0.3) contrast(2); background-color: #222; color: #ff8c00; }
+            80% { filter: grayscale(1) brightness(0.1); transform: scale(0.95) rotate(2deg); opacity: 0.8; box-shadow: none; border: none;}
+            100% { filter: grayscale(1) brightness(0); transform: scale(0.9) rotate(5deg) translateY(-50px); opacity: 0; }
+        }
+
+        .burning-active {
+            animation: burnOut 4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            pointer-events: none;
+        }
+
+        #fire-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        #mini-game-box {
+            position: absolute;
+            bottom: -25px;
+            right: -35px;
+            width: 360px;
+            background: #2b2b2b;
+            border: 4px solid #111;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: inset 0 0 20px #000, 5px 10px 25px rgba(0,0,0,0.85);
+            background-image: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100" height="100" fill="%233a3128"/><rect width="100" height="100" style="filter:url(%23n);opacity:0.25"/></svg>');
+            z-index: 40;
+            color: #ff9d00;
+            font-family: 'Courier New', Courier, monospace;
+            transform: rotate(-2deg);
+        }
+
+        .screen {
+            background: #0a0a0a;
+            border: 2px inset #444;
+            padding: 10px;
+            border-radius: 3px;
+            text-shadow: 0 0 5px #ff9d00;
+            margin-bottom: 10px;
+            height: 140px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            line-height: 1.3;
+            box-shadow: inset 0 0 10px rgba(255, 157, 0, 0.15);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .screen::-webkit-scrollbar { width: 6px; }
+        .screen::-webkit-scrollbar-track { background: #111; }
+        .screen::-webkit-scrollbar-thumb { background: #ff9d00; border-radius: 3px; }
+
+        .log-entry { margin-bottom: 4px; }
+        .log-error { color: #f00; text-shadow: 0 0 5px #f00; }
+        .log-success { color: #0f0; text-shadow: 0 0 5px #0f0; }
+        .log-sys { color: #aaa; text-shadow: none; }
+
+        .game-input {
+            background: #111;
+            border: 1px solid #ff9d00;
+            color: #ff9d00;
+            font-family: inherit;
+            font-size: 1.2rem;
+            width: 80px;
+            text-align: center;
+            outline: none;
+            letter-spacing: 3px;
+            padding: 4px;
+        }
+
+        .screen {
+            background: #0a0a0a;
+            border: 2px inset #444;
+            padding: 10px;
+            border-radius: 3px;
+            text-shadow: 0 0 5px #ff9d00;
+            margin-bottom: 10px;
+            min-height: 85px;
+            font-size: 0.85rem;
+            box-shadow: inset 0 0 10px rgba(255, 157, 0, 0.15);
+        }
+
+        .game-input {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid #ff9d00;
+            color: #ff9d00;
+            font-family: inherit;
+            font-size: 1.5rem;
+            width: 100px;
+            text-align: center;
+            outline: none;
+            letter-spacing: 5px;
+        }
+
+        .game-btn {
+            background: #1e1e1e;
+            color: #aaa;
+            border: 1px solid #444;
+            padding: 6px 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+            width: 100%;
+        }
+        .game-btn:hover { background: #333; color: #ff9d00; border-color: #ff9d00;}
+    </style>
+</head>
+<body>
+
+    <div id="folder-container">
+        <!-- Фэновые слои страниц для эффекта объемной папки -->
+        <div class="paper-layer layer-1"></div>
+        <div class="paper-layer layer-2"></div>
+        
+        <!-- Главный документ -->
+        <div id="main-document">
+            <canvas id="fire-canvas"></canvas>
+
+            <!-- Оверлей заблокированного документа -->
+            <div id="lock-overlay">
+                <div class="bg-black/80 p-6 rounded-lg text-center border-2 border-red-700 shadow-2xl max-w-sm">
+                    <svg class="w-12 h-12 mx-auto text-red-600 mb-3 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 002-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    <h2 class="text-red-500 font-bold text-lg mb-1 tracking-wider" style="font-family: 'Special Elite', cursive;">[ДОКУМЕНТ ЗАБЛОКИРОВАН]</h2>
+                    <p class="text-xs text-gray-300">Содержимое контейнера зашифровано.<br>Взломайте терминал ящика #04 внизу справа для получения доступа к тексту.</p>
+                </div>
+            </div>
+            
+            <div class="binder-clip clip-1"></div>
+            <div class="binder-clip clip-2"></div>
+            <div class="binder-clip clip-3"></div>
+            
+            <div class="coffee-stain"></div>
+
+            <!-- Контент, скрываемый размытием до расшифровки -->
+            <div id="document-content-wrapper" class="document-locked">
+                <div class="isg-header">
+                    <div class="isg-logo-placeholder" title="ЗАСЕКРЕЧЕНО">?</div>
+                    <h1>АРХИВНАЯ ЗАПИСЬ КОМИССИИ<br><span class="text-xs text-gray-600">[НАЗВАНИЕ ОРГАНИЗАЦИИ УДАЛЕНО]</span></h1>
+                    <div class="text-xs font-bold text-right">
+                        ОПЕРАЦИЯ: <span class="redacted">████████</span><br>
+                        ДАТА ДОКУМЕНТА: <span id="current-date"></span><br>
+                        СТАТУС: <span class="text-red-700">В АРХИВЕ</span>
+                    </div>
+                </div>
+                </div>
+
+                <div id="document-content">
+                    <div class="doc-text font-bold uppercase text-red-900 border-b border-gray-400 pb-1 mb-3 flex justify-between">
+                        <span>ВЫПИСКА ИЗ РЕЗОЛЮЦИИ №███-2012</span>
+                        <span>ГРИФ: СОВ. СЕКРЕТНО</span>
+                    </div>
+                    
+                    <div class="doc-text">
+                        <strong>1. СТАТУС ОПЕРАЦИИ:</strong><br>
+                        Операция <span class="redacted">██████</span>, инициированная в 2012 году при содействии <span class="redacted">████████</span> и ряда независимых фондов <span class="redacted">██████</span>, завершена с отрицательным результатом. Привлеченный контингент, направленный в сектор, понес тотальные невосполнимые потери.
+                    </div>
+
+                    <div class="doc-text">
+                        <strong>2. ХОД ВЫПОЛНЕНИЯ:</strong><br>
+                        Развертывание сил производилось согласно закрытому протоколу. Фиксировался сбор физических показателей и изъятие данных с заброшенных объектов. Приоритетной задачей являлся сбор доказательной базы о <span class="redacted">████████████</span> характере возникновения аномальной активности. Детальная спецификация изъятых данных утрачена.
+                    </div>
+
+                    <div class="doc-text border-l-4 border-red-900 pl-4 my-4 italic bg-red-50/50 p-2">
+                        <strong>3. ИНЦИДЕНТ 2012 ГОДА:</strong><br>
+                        На <span class="redacted">██</span> день операции зафиксирована аномальная активность предельного уровня. Вследствие катаклизма связь была прервана. Спасательные отряды не зафиксировали признаков выживших. Материально-техническая база миссии уничтожена.
+                    </div>
+
+                    <div class="doc-text text-red-900 font-bold bg-red-100 p-2 rounded border border-red-300">
+                        ИТОГОВЫЙ ВЕРДИКТ: Экспедиция <span class="redacted">██████</span> признана несостоятельной. Учитывая критический масштаб потерь, проект РАСФОРМИРОВАН. Оставшиеся материалы подлежат бессрочной консервации.
+                    </div>
+                </div>
+
+                <div class="mt-8 text-xs text-gray-500 border-t border-gray-400 pt-2 flex justify-between">
+                    <span>// КОНЕЦ РАСШИФРОВАННОГО ФРАГМЕНТА</span>
+                    <span>АРХИВ-ID: <span class="redacted">████-UA-7734</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Мини-игра дешифровки -->
+        <div id="mini-game-box">
+            <div class="text-xs text-gray-400 mb-2 border-b border-gray-600 pb-1">ДЕШИФРАТОР МОДЕЛЬ 4-B ("ЭНИГМА")</div>
+            
+            <div class="screen" id="game-screen">
+                <div class="log-entry log-sys">ИНИЦИАЛИЗАЦИЯ...</div>
+                <div class="log-entry log-sys">АЛГОРИТМ: ЛОГИЧЕСКИЙ ПЕРЕБОР.</div>
+                <div class="log-entry text-xs mt-1 mb-2 text-gray-500">
+                    ПОДСКАЗКА: Введите 4 цифры.<br>
+                    [Т] - цифра угадана ТОЧНО.<br>
+                    [Р] - цифра есть, но РЯДОМ (не там).
+                </div>
+                <div class="log-entry">> ОЖИДАНИЕ ВВОДА (ПОПЫТОК: 10)</div>
+            </div>
+            
+            <div class="flex justify-between items-center mt-3">
+                <input type="text" id="pin-input" class="game-input" maxlength="4" placeholder="0000" autocomplete="off" onkeypress="return event.charCode >= 48 && event.charCode <= 57">
+                <button class="game-btn ml-2" onclick="checkPin()">АНАЛИЗ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Инициализация текущей даты
+        const dateObj = new Date();
+        document.getElementById('current-date').innerText = dateObj.toISOString().split('T')[0];
+
+        // Переменные состояния
+        let isUnlocked = false;
+        const adminPin = "7349";
+
+        // --- ЛОГИКА МИНИ-ИГРЫ (БЫКИ И КОРОВЫ) ---
+        let attempts = 10;
+
+        function appendLog(text, className = "") {
+            const screen = document.getElementById('game-screen');
+            const div = document.createElement('div');
+            div.className = `log-entry ${className}`;
+            div.innerHTML = text;
+            screen.appendChild(div);
+            screen.scrollTop = screen.scrollHeight;
+        }
+
+        function unlockDocument(isAdmin = false) {
+            isUnlocked = true;
+            document.getElementById('lock-overlay').classList.add('unlocked');
+            document.getElementById('document-content-wrapper').classList.remove('document-locked');
+            
+            const input = document.getElementById('pin-input');
+            
+            if (isAdmin) {
+                appendLog("=================", "log-success");
+                appendLog("АДМИН ПРОТОКОЛ ПРИНЯТ", "log-success");
+                appendLog("БЛОКИРОВКА СНЯТА.", "log-success");
+            } else {
+                appendLog("=================", "log-success");
+                appendLog("КОД ПОДТВЕРЖДЕН.", "log-success");
+                appendLog("РАСШИФРОВКА УСПЕШНА.", "log-success");
+            }
+            input.disabled = true;
+        }
+
+        function checkPin() {
+            if (isUnlocked || attempts <= 0) return;
+            
+            const input = document.getElementById('pin-input');
+            const val = input.value;
+            input.value = "";
+
+            if (val === adminPin) {
+                unlockDocument(true);
+                return;
+            }
+
+            if (val.length !== 4) {
+                appendLog(`> ОШИБКА: НУЖНО 4 ЦИФРЫ`, "log-error");
+                return;
+            }
+
+            if (val === correctPin) {
+                appendLog(`> ВВОД: ${val}`);
+                unlockDocument(false);
+                return;
+            }
+
+            // Логика "Быки и коровы"
+            let bulls = 0; // Точное совпадение
+            let cows = 0;  // Цифра есть, но не на своем месте
+            
+            let targetArr = correctPin.split('');
+            let guessArr = val.split('');
+
+            // Считаем быков (точные)
+            for (let i = 0; i < 4; i++) {
+                if (guessArr[i] === targetArr[i]) {
+                    bulls++;
+                    targetArr[i] = null; // Помечаем как использованное
+                    guessArr[i] = null;
+                }
+            }
+
+            // Считаем коров (рядом)
+            for (let i = 0; i < 4; i++) {
+                if (guessArr[i] !== null) {
+                    let matchIndex = targetArr.indexOf(guessArr[i]);
+                    if (matchIndex > -1) {
+                        cows++;
+                        targetArr[matchIndex] = null; // Помечаем как использованное
+                    }
+                }
+            }
+
+            attempts--;
+            appendLog(`> ${val} | [Т]:${bulls} [Р]:${cows}`);
+
+            if (attempts > 0) {
+                appendLog(`> ПОПЫТОК ОСТАЛОСЬ: ${attempts}`, "log-sys");
+            } else {
+                appendLog(`> КРИТИЧЕСКАЯ ОШИБКА`, "log-error");
+                appendLog(`> ВЗЛОМ ОБНАРУЖЕН`, "log-error");
+                appendLog(`> УНИЧТОЖЕНИЕ...`, "log-error");
+                input.disabled = true;
+                setTimeout(() => burnDocument(), 1500);
+            }
+            
+            input.focus();
+        }
+
+        document.getElementById('pin-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') checkPin();
+        });
+
+        // --- ЛОГИКА СОЖЖЕНИЯ (CANVAS АНИМАЦИЯ) ---
+        let isBurning = false;
+
+        function burnDocument() {
+            if (isBurning) return;
+            isBurning = true;
+
+            const doc = document.getElementById('main-document');
+            doc.classList.add('burning-active');
+
+            document.getElementById('mini-game-box').style.transition = "all 1s";
+            document.getElementById('mini-game-box').style.opacity = "0";
+
+            startFireParticles();
+            
+            setTimeout(() => {
+                doc.style.display = 'none';
+            }, 4000);
+        }
+
+        function startFireParticles() {
+            const canvas = document.getElementById('fire-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+
+            let particles = [];
+            let animationFrameId;
+
+            class Particle {
+                constructor() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = canvas.height + Math.random() * 30;
+                    this.size = Math.random() * 4 + 1;
+                    this.speedX = Math.random() * 3 - 1.5;
+                    this.speedY = Math.random() * -5 - 2;
+                    const hue = Math.random() * 30 + 10; 
+                    this.color = `hsl(${hue}, 100%, 50%)`;
+                    this.life = 100;
+                }
+                update() {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+                    this.life -= 2;
+                    if (this.life < 50) {
+                        this.color = `rgba(50, 50, 50, ${this.life / 50})`;
+                    }
+                }
+                draw() {
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            let spawnInterval = setInterval(() => {
+                for (let i = 0; i < 15; i++) {
+                    particles.push(new Particle());
+                }
+            }, 50);
+
+            setTimeout(() => clearInterval(spawnInterval), 3000);
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (let i = 0; i < particles.length; i++) {
+                    particles[i].update();
+                    particles[i].draw();
+                    
+                    if (particles[i].life <= 0) {
+                        particles.splice(i, 1);
+                        i--;
+                    }
+                }
+                
+                if (particles.length > 0 || isBurning) {
+                    animationFrameId = requestAnimationFrame(animate);
+                } else {
+                    cancelAnimationFrame(animationFrameId);
+                }
+            }
+            animate();
+        }
+    </script>
+</body>
+</html>
